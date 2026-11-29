@@ -1,0 +1,41 @@
+name: Set up the workflow
+description: Java, Nextflow and the Python venv used by each task (params.venv)
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: '21'
+
+    - uses: nf-core/setup-nextflow@v2
+      with:
+        version: '25.10.2'
+
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+        # no pip cache: seislib and bayesbay compile with -march=native, so a wheel cached
+        # on one runner can crash with "Illegal instruction" on a runner with another CPU
+
+    # seislib and bayesbay are only distributed as source and build Cython extensions
+    # (--no-cache-dir: see above)
+    - name: Create the venv
+      shell: bash
+      run: |
+        python -m venv venv
+        venv/bin/python -m pip install --upgrade pip
+        venv/bin/python -m pip install --no-cache-dir -r requirements.txt
+
+    # the INV2D tasks run at the same time and would otherwise each download the Natural Earth
+    # shapefiles of their maps into the cartopy cache, one reading a file the other is writing
+    - name: Download the cartopy map data
+      shell: bash
+      run: |
+        venv/bin/python - <<'PY'
+        from cartopy.io import shapereader
+        shapereader.natural_earth('10m', 'physical', 'coastline')
+        for scale in ('10m', '50m', '110m'):   # cfeature.OCEAN picks the scale from the map extent
+            shapereader.natural_earth(scale, 'physical', 'ocean')
+        PY
