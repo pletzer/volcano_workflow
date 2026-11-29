@@ -88,8 +88,16 @@ The workflow in `main.nf` chains the scripts with [Nextflow](https://www.nextflo
 4. `INV1D` runs `inv1D.py` on blocks of up to `inv1d_block_lons` x `inv1d_block_lats` grid
    points, inverting `inv1d_parallel_points` points of a block at the same time.
 
-Each step is a sub-workflow in `workflows/` (`RUN_INV2D`, `RUN_MERGE2D`, `RUN_MAKE_GRID`,
-`RUN_INV1D`) built from the process of the same name in `modules/`; `main.nf` chains them.
+The layout follows the nf-core conventions:
+
+- `main.nf`: the unnamed entry workflow, checks the parameters and calls `VOLCANO`,
+- `workflows/volcano.nf`: the named workflow `VOLCANO` that chains the steps and implements `--entry`,
+- `subworkflows/local/<step>/main.nf`: one sub-workflow per step (`RUN_INV2D`, `RUN_MERGE2D`,
+  `RUN_MAKE_GRID`, `RUN_INV1D`), each with `take:`, `main:` and `emit:`,
+- `modules/local/<process>/main.nf`: the processes, which take `tuple val(meta), ...` (`meta.id` is
+  the period) and read their options from `task.ext.args`,
+- `conf/base.config` (resources), `conf/modules.config` (`ext.args` and `publishDir` of each
+  process) and `conf/test.config` (the `test` profile).
 
 The parameters and profiles are defined in `nextflow.config`. Each task activates `venv/` itself, so only Nextflow needs to be loaded to use `nextflow run`.
 When running on Mahuika, use `-profile mahuika` to ensure that the correct Python module is loaded for each task.
@@ -172,7 +180,7 @@ Relative paths are resolved from the directory where `nextflow` is launched.
 
 Currently, the workflow does not run the `tomo_mpi` step. However, it can be added by following these steps:
 
-1. Write the process. Add this section in `modules/` (e.g. `modules/tomo2d.nf`) and include it in `main.nf`.
+1. Write the process. Add this section in `modules/local/tomo2d/main.nf` (taking `tuple val(meta), path(data)`, with `meta.id` the period) and include it in `subworkflows/local/inv2d/main.nf`.
 ```
 process TOMO2D {
     tag "${period}s"
@@ -196,14 +204,15 @@ process TOMO2D {
     """
 }
 ```
-2. Create a workflow entry. In `main.nf`, add the line
+2. Call it. In `workflows/volcano.nf`, add the line
 ```
-   TOMO2D(input)
+   TOMO2D(ch_inputs)
 ```
 below the line
 ```
-def results_2d = INV2D(inputs).map { period, files -> tuple(period, [files].flatten()[0].parent) }
+ch_batches = RUN_INV2D(ch_inputs).batches
 ```
+and publish it with a `withName: 'TOMO2D'` block in `conf/modules.config`.
 
 ### Running on Mahuika with Slurm
 

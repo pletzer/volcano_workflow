@@ -1,4 +1,4 @@
-include { INV1D } from '../modules/inv1d'
+include { INV1D } from '../../../modules/local/inv1d/main'
 
 /*
  * Split the grid point directories <lon>-<lat> written by MAKE_GRID into blocks of up to
@@ -33,13 +33,17 @@ def gridBlocks(dirs, n_lons, n_lats) {
  */
 workflow RUN_INV1D {
     take:
-    grid
-    periods
+    ch_grid
+    ch_periods
 
     main:
-    blocks = grid.flatMap { points -> gridBlocks([points].flatten(), params.inv1d_block_lons, params.inv1d_block_lats) }
-    results = INV1D(blocks, periods)
+    ch_blocks = ch_grid
+        .flatMap { points -> gridBlocks([points].flatten(), params.inv1d_block_lons, params.inv1d_block_lats) }
+        .map { lons, lats, dirs ->
+            tuple([id: "${lons.first()}..${lons.last()} x ${lats.first()}..${lats.last()}"], lons, lats, dirs)
+        }
+    ch_results = INV1D(ch_blocks, ch_periods)
 
     emit:
-    results
+    results = ch_results
 }
