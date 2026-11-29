@@ -88,6 +88,9 @@ The workflow in `main.nf` chains the scripts with [Nextflow](https://www.nextflo
 4. `INV1D` runs `inv1D.py` on blocks of up to `inv1d_block_lons` x `inv1d_block_lats` grid
    points, inverting `inv1d_parallel_points` points of a block at the same time.
 
+Each step is a sub-workflow in `workflows/` (`RUN_INV2D`, `RUN_MERGE2D`, `RUN_MAKE_GRID`,
+`RUN_INV1D`) built from the process of the same name in `modules/`; `main.nf` chains them.
+
 The parameters and profiles are defined in `nextflow.config`. Each task activates `venv/` itself, so only Nextflow needs to be loaded to use `nextflow run`.
 When running on Mahuika, use `-profile mahuika` to ensure that the correct Python module is loaded for each task.
 
@@ -104,7 +107,9 @@ nextflow run main.nf -profile test,mahuika
 
 The results are written to `output/`:
 
+- `output/2D_batches/<period>s/`: the batches of chains of each period (input of `MERGE2D`),
 - `output/2D/<period>s/`: the 2D velocity maps of each period,
+- `output/grid/<lon>-<lat>/`: the dispersion curve (`disp.disp`) of each grid point (input of `INV1D`),
 - `output/1D/<lon>-<lat>/`: the dispersion curve (`disp.disp`) and 1D inversion results of each
   grid point.
 
@@ -117,6 +122,31 @@ nextflow run main.nf -profile test,mahuika -resume --periods=2.5 --cell_size=0.2
 ```
 
 Delete `workdir/`, `output/` and `.nextflow*` to start from scratch.
+
+### Starting from any step
+
+`--entry <INV2D|MERGE2D|MAKE_GRID|INV1D>` (default `INV2D`) starts the workflow at that step and
+runs it and all the following ones. The earlier steps are not run: their results are read from
+the output of a previous run.
+
+| `--entry`   | reads                                              | override with      |
+|-------------|----------------------------------------------------|--------------------|
+| `INV2D`     | `<input>/<period>s/data/`                          | `--input`          |
+| `MERGE2D`   | `<outdir>/2D_batches/<period>s/batch_<b>.npz`      | `--batches_dir`    |
+| `MAKE_GRID` | `<outdir>/2D/<period>s/`                           | `--results_2d_dir` |
+| `INV1D`     | `<outdir>/grid/<lon>-<lat>/disp.disp`              | `--grid_dir`       |
+
+To make this possible `INV2D` also publishes its batches in `<outdir>/2D_batches/` and `MAKE_GRID`
+its grid point directories in `<outdir>/grid/`. For example, to redo the 1D inversions with other
+parameters, reusing the 2D results of an earlier run:
+
+```bash
+nextflow run main.nf -profile test --entry INV1D --inv1d_n_iterations=1000
+```
+
+`--periods` selects the periods read by `MERGE2D` and `MAKE_GRID`. With `--entry INV1D` the
+periods of the dispersion curves are `--periods` or, without it, those found in
+`<outdir>/2D/` (or `--results_2d_dir`), so one of the two must exist.
 
 ### Input, output and work directories
 
@@ -142,7 +172,7 @@ Relative paths are resolved from the directory where `nextflow` is launched.
 
 Currently, the workflow does not run the `tomo_mpi` step. However, it can be added by following these steps:
 
-1. Write the process. Add this section in `main.nf`.
+1. Write the process. Add this section in `modules/` (e.g. `modules/tomo2d.nf`) and include it in `main.nf`.
 ```
 process TOMO2D {
     tag "${period}s"
