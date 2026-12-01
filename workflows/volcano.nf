@@ -18,19 +18,26 @@ include { RUN_MERGE2D }    from '../subworkflows/local/merge2d/main'
 include { RUN_MAKE_GRID }  from '../subworkflows/local/make_grid/main'
 include { RUN_INV1D }      from '../subworkflows/local/inv1d/main'
 
-// in the order of the steps
-def ENTRY_POINTS = ['INV2D', 'MERGE2D', 'MAKE_GRID', 'INV1D']
+// the meta map of a <period>s path
+def metaOf(path) {
+    return [id: path.name.replaceAll(/s$/, '')]
+}
+
+// true if no --periods were given, or if the period of meta is among them
+def isSelected(meta, selected) {
+    return selected == null || (meta.id.toFloat() in selected)
+}
 
 workflow VOLCANO {
     main:
+    // in the order of the steps
+    def ENTRY_POINTS = ['INV2D', 'MERGE2D', 'MAKE_GRID', 'INV1D']
     if (!(params.entry in ENTRY_POINTS)) {
         error "unknown --entry ${params.entry}, expected one of: ${ENTRY_POINTS.join(', ')}"
     }
     def step = ENTRY_POINTS.indexOf(params.entry)
 
     def selected = params.periods != null ? params.periods.toString().tokenize(',')*.trim()*.toFloat() : null
-    def isSelected = { meta -> selected == null || (meta.id.toFloat() in selected) }
-    def metaOf = { path -> [id: path.name.replaceAll(/s$/, '')] }
     def batches_dir = params.batches_dir ?: "${params.outdir}/2D_batches"
     def results_2d_dir = params.results_2d_dir ?: "${params.outdir}/2D"
     def grid_dir = params.grid_dir ?: "${params.outdir}/grid"
@@ -40,7 +47,7 @@ workflow VOLCANO {
     if (step == 0) {
         def ch_inputs = channel.fromPath("${params.input}/*s", type: 'dir')
             .map { dir -> tuple(metaOf(dir), dir.resolve('data')) }
-            .filter { meta, _data -> isSelected(meta) }
+            .filter { meta, _data -> isSelected(meta, selected) }
         ch_batches = RUN_INV2D(ch_inputs).batches
     }
 
@@ -50,7 +57,7 @@ workflow VOLCANO {
         if (step == 1) {
             ch_batches = channel.fromPath("${batches_dir}/*s/batch_*.npz")
                 .map { file -> tuple(metaOf(file.parent), file) }
-                .filter { meta, _file -> isSelected(meta) }
+                .filter { meta, _file -> isSelected(meta, selected) }
                 .groupTuple()
         }
         ch_results_2d = RUN_MERGE2D(ch_batches).results_2d
@@ -63,7 +70,7 @@ workflow VOLCANO {
         if (step == 2) {
             ch_results_2d = channel.fromPath("${results_2d_dir}/*s", type: 'dir')
                 .map { dir -> tuple(metaOf(dir), dir) }
-                .filter { meta, _dir -> isSelected(meta) }
+                .filter { meta, _dir -> isSelected(meta, selected) }
         }
         def made = RUN_MAKE_GRID(ch_results_2d)
         ch_grid = made.grid
