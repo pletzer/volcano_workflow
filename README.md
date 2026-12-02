@@ -134,7 +134,10 @@ e.g.
 nextflow run main.nf -profile test,mahuika -resume --periods=2.5 --cell_size=0.25
 ```
 
-Delete `workdir/`, `output/` and `.nextflow*` to start from scratch.
+To start from scratch
+```bash
+nextflow clean -f
+```
 
 ### Starting from any step
 
