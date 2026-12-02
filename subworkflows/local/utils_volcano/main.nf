@@ -7,7 +7,7 @@
 def checkParams() {
     def known = [
         'entry', 'batches_dir', 'results_2d_dir', 'grid_dir',
-        'input', 'outdir', 'publish_dir_mode', 'periods', 'seed', 'account', 'timestamp',
+        'input', 'outdir', 'periods', 'seed', 'account', 'timestamp',
         'python_module', 'venv',
         'cell_size', 'inv2d_n_iterations', 'inv2d_burnin_iterations', 'inv2d_n_chains',
         'inv2d_chains_per_task', 'inv2d_memory', 'inv2d_time',

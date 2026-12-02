@@ -101,7 +101,7 @@ The layout follows the nf-core conventions:
 
 The results are published with [workflow outputs](https://docs.seqera.io/nextflow/tutorials/workflow-outputs):
 the `publish:` section and the `output {}` block of `main.nf` say where the results of each step
-go, and `outputDir` (`--outdir`) and `workflow.output.mode` (`--publish_dir_mode`) are set in
+go, and `outputDir` (`--outdir`) and `workflow.output.mode` (`copy`, or e.g. `symlink`) are set in
 `nextflow.config`. This needs Nextflow 25.10 or later.
 
 The parameters and profiles are defined in `nextflow.config`. Each task activates `venv/` itself, so only Nextflow needs to be loaded to use `nextflow run`.
