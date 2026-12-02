@@ -88,6 +88,22 @@ The workflow in `main.nf` chains the scripts with [Nextflow](https://www.nextflo
 4. `INV1D` runs `inv1D.py` on blocks of up to `inv1d_block_lons` x `inv1d_block_lats` grid
    points, inverting `inv1d_parallel_points` points of a block at the same time.
 
+The layout follows the nf-core conventions:
+
+- `main.nf`: the unnamed entry workflow, checks the parameters and calls `VOLCANO`,
+- `workflows/volcano.nf`: the named workflow `VOLCANO` that chains the steps and implements `--entry`,
+- `subworkflows/local/<step>/main.nf`: one sub-workflow per step (`RUN_INV2D`, `RUN_MERGE2D`,
+  `RUN_MAKE_GRID`, `RUN_INV1D`), each with `take:`, `main:` and `emit:`,
+- `modules/local/<process>/main.nf`: the processes, which take `tuple val(meta), ...` (`meta.id` is
+  the period) and read their options from `task.ext.args`,
+- `conf/base.config` (resources), `conf/modules.config` (`ext.args` of each process) and
+  `conf/test.config` (the `test` profile).
+
+The results are published with [workflow outputs](https://docs.seqera.io/nextflow/tutorials/workflow-outputs):
+the `publish:` section and the `output {}` block of `main.nf` say where the results of each step
+go, and `outputDir` (`--outdir`) and `workflow.output.mode` (`copy`, or e.g. `symlink`) are set in
+`nextflow.config`. This needs Nextflow 25.10 or later.
+
 The parameters and profiles are defined in `nextflow.config`. Each task activates `venv/` itself, so only Nextflow needs to be loaded to use `nextflow run`.
 When running on Mahuika, use `-profile mahuika` to ensure that the correct Python module is loaded for each task.
 
@@ -104,7 +120,9 @@ nextflow run main.nf -profile test,mahuika
 
 The results are written to `output/`:
 
+- `output/2D_batches/<period>s/`: the batches of chains of each period (input of `MERGE2D`),
 - `output/2D/<period>s/`: the 2D velocity maps of each period,
+- `output/grid/<lon>-<lat>/`: the dispersion curve (`disp.disp`) of each grid point (input of `INV1D`),
 - `output/1D/<lon>-<lat>/`: the dispersion curve (`disp.disp`) and 1D inversion results of each
   grid point.
 
@@ -116,7 +134,35 @@ e.g.
 nextflow run main.nf -profile test,mahuika -resume --periods=2.5 --cell_size=0.25
 ```
 
-Delete `workdir/`, `output/` and `.nextflow*` to start from scratch.
+To start from scratch
+```bash
+nextflow clean -f
+```
+
+### Starting from any step
+
+`--entry <INV2D|MERGE2D|MAKE_GRID|INV1D>` (default `INV2D`) starts the workflow at that step and
+runs it and all the following ones. The earlier steps are not run: their results are read from
+the output of a previous run.
+
+| `--entry`   | reads from                                         | override with      | expected contents                             |
+|-------------|----------------------------------------------------|--------------------|-----------------------------------------------|
+| `INV2D`     | `<input>/`                                         | `--input`          | `<input>/<period>s/data/`                     |
+| `MERGE2D`   | `<outdir>/2D_batches/`                             | `--batches_dir`    | `<outdir>/2D_batches/<period>s/batch_<b>.npz` |
+| `MAKE_GRID` | `<outdir>/2D/`                                     | `--results_2d_dir` | `<outdir>/2D/<period>s/`                      |
+| `INV1D`     | `<outdir>/grid/`                                   | `--grid_dir`       | `<outdir>/grid/<lon>-<lat>/disp.disp`         |
+
+To make this possible `INV2D` also publishes its batches in `<outdir>/2D_batches/` and `MAKE_GRID`
+its grid point directories in `<outdir>/grid/`. For example, to redo the 1D inversions with other
+parameters, reusing the 2D results of an earlier run:
+
+```bash
+nextflow run main.nf -profile test --entry INV1D --inv1d_n_iterations=1000
+```
+
+`--periods` selects the periods read by `MERGE2D` and `MAKE_GRID`. With `--entry INV1D` the
+periods of the dispersion curves are `--periods` or, without it, those found in
+`<outdir>/2D/` (or `--results_2d_dir`), so one of the two must exist.
 
 ### Input, output and work directories
 
@@ -142,38 +188,38 @@ Relative paths are resolved from the directory where `nextflow` is launched.
 
 Currently, the workflow does not run the `tomo_mpi` step. However, it can be added by following these steps:
 
-1. Write the process. Add this section in `main.nf`.
+1. Write the process. Add this section in `modules/local/tomo2d/main.nf` (taking `tuple val(meta), path(data)`, with `meta.id` the period) and include it in `subworkflows/local/inv2d/main.nf`.
 ```
 process TOMO2D {
-    tag "${period}s"
-    publishDir "${params.outdir}/2D_tomo", mode: 'copy'
+    tag "${meta.id}s"
 
     input:
-    tuple val(period), path(data)
+    tuple val(meta), path(data)     // meta.id is the period
 
     output:
-    tuple val(period), path("${period}s/*")
+    tuple val(meta), path("${meta.id}s/*")
 
     script:
     def seed = params.seed != null ? "-S ${params.seed}" : ''
     """
-    mkdir -p ${period}s
+    source ${params.venv}/bin/activate
+    mkdir -p ${meta.id}s
     mpiexec -n ${task.cpus} tomo_mpi  \\
         -s ${data}/sources.dat -r ${data}/receivers.dat \\
         -o ${data}/observed_t.dat -R ${data}/pathfile.dat \\
-        -p ${period}s/ -b ${params.tomo_burnin} -t ${params.tomo_total} ${seed}
-    tomo2grid.py --results-dir=${period}s
+        -p ${meta.id}s/ -b ${params.tomo_burnin} -t ${params.tomo_total} ${seed}
+    tomo2grid.py --results-dir=${meta.id}s
     """
 }
 ```
-2. Create a workflow entry. In `main.nf`, add the line
+2. Call it. In `subworkflows/local/inv2d/main.nf`, where the module is included, add the line
 ```
-   TOMO2D(input)
+   ch_tomo = TOMO2D(ch_inputs)
 ```
-below the line
-```
-def results_2d = INV2D(inputs).map { period, files -> tuple(period, [files].flatten()[0].parent) }
-```
+below the call of `INV2D`, and emit `ch_tomo` from `RUN_INV2D`.
+3. Publish its output. Forward the emitted channel from `VOLCANO` (in `workflows/volcano.nf`), add it
+to the `publish:` section of `main.nf` and give it an entry in the `output {}` block, e.g.
+`tomo { path '2D_tomo' }`.
 
 ### Running on Mahuika with Slurm
 
