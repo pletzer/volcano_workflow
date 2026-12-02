@@ -199,6 +199,7 @@ process TOMO2D {
     script:
     def seed = params.seed != null ? "-S ${params.seed}" : ''
     """
+    source ${params.venv}/bin/activate
     mkdir -p ${meta.id}s
     mpiexec -n ${task.cpus} tomo_mpi  \\
         -s ${data}/sources.dat -r ${data}/receivers.dat \\
