@@ -21,11 +21,15 @@ jobs:
 
       - uses: ./.github/actions/setup
 
+      # run the full workflow to produce the results for the entry point tests
       - name: Run the test profile
         env:
           MPLBACKEND: Agg
         run: nextflow run main.nf -profile test -ansi-log false
 
+      # upload the results output and the log to the artifact nextflow-test-output.
+      # always() ensures that the results are uploaded even if the workflow fails, 
+      #so that the failure can be debugged
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@v4
@@ -45,13 +49,15 @@ jobs:
           if-no-files-found: error
 
   # start the workflow at each step, from the results of the full run, and check that it
-  # gives the same results as the full run
+  # gives the same results as the full run. matrix.entry is defined in the strategy.matrix.entry 
+  # list below. The entry points are defined in main.nf with the --entry option.
   entry-points:
-    name: nextflow run main.nf --entry ${{ matrix.entry }}
+    name: test nextflow run main.nf --entry ${{ matrix.entry }}
     needs: nextflow-test
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
+      # make sure every matrix.entry case is run even if one of them fails, so that all the entry points are tested
       fail-fast: false
       matrix:
         entry: [MERGE2D, MAKE_GRID, INV1D]
@@ -61,32 +67,27 @@ jobs:
 
       - uses: ./.github/actions/setup
 
+      # download artifact full-output from the previous job, into the full-reference/ directory
       - uses: actions/download-artifact@v4
         with:
           name: full-output
-          path: full
-
-      # the results of the steps before the entry point
-      - name: Keep the results read by the entry point
-        run: |
-          mkdir output
-          case "${{ matrix.entry }}" in
-            MERGE2D)   cp -r full/2D_batches output/ ;;
-            MAKE_GRID) cp -r full/2D output/ ;;
-            INV1D)     cp -r full/2D full/grid output/ ;;
-          esac
-          ls output
+          path: full-reference
 
       - name: Run from the entry point
         env:
           MPLBACKEND: Agg
-        run: nextflow run main.nf -profile test --entry ${{ matrix.entry }} -ansi-log false
+        run: |
+          nextflow run main.nf -profile test --entry ${{ matrix.entry }} \
+            --batches_dir=full-reference/2D_batches \
+            --results_2d_dir=full-reference/2D \
+            --grid_dir=full-reference/grid \
+            -ansi-log false
 
       - name: Compare with the full run
         run: |
-          venv/bin/python tests/compare_dirs.py full/1D output/1D
-          if [ "${{ matrix.entry }}" = MERGE2D ]; then venv/bin/python tests/compare_dirs.py full/2D output/2D; fi
-          if [ "${{ matrix.entry }}" != INV1D ]; then venv/bin/python tests/compare_dirs.py full/grid output/grid; fi
+          venv/bin/python tests/compare_dirs.py full-reference/1D output/1D
+          if [ "${{ matrix.entry }}" = MERGE2D ]; then venv/bin/python tests/compare_dirs.py full-reference/2D output/2D; fi
+          if [ "${{ matrix.entry }}" != INV1D ]; then venv/bin/python tests/compare_dirs.py full-reference/grid output/grid; fi
 
       - name: Upload results
         if: always()
