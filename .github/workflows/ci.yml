@@ -12,14 +12,20 @@ concurrency:
 
 jobs:
   nextflow-test:
-    name: nextflow run main.nf -profile test
+    name: nextflow ${{ matrix.nextflow }} run main.nf -profile test
     runs-on: ubuntu-latest   # 4 CPUs, 16 GB: matches the test profile (executor.cpus = 4, peak ~8 GB)
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        nextflow: ['25.10.0', '26.04.0']
 
     steps:
       - uses: actions/checkout@v4
 
       - uses: ./.github/actions/setup
+        with:
+          nextflow-version: ${{ matrix.nextflow }}
 
       # run the full workflow to produce the results for the entry point tests
       - name: Run the test profile
@@ -34,7 +40,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: nextflow-test-output
+          name: nextflow-test-output-${{ matrix.nextflow }}
           path: |
             output/
             .nextflow.log
@@ -44,7 +50,7 @@ jobs:
       - name: Upload the results for the entry point tests
         uses: actions/upload-artifact@v4
         with:
-          name: full-output
+          name: full-output-${{ matrix.nextflow }}
           path: output/
           if-no-files-found: error
 
@@ -52,7 +58,7 @@ jobs:
   # gives the same results as the full run. matrix.entry is defined in the strategy.matrix.entry 
   # list below. The entry points are defined in main.nf with the --entry option.
   entry-points:
-    name: test nextflow run main.nf --entry ${{ matrix.entry }}
+    name: test nextflow ${{ matrix.nextflow }} run main.nf --entry ${{ matrix.entry }}
     needs: nextflow-test
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -61,16 +67,19 @@ jobs:
       fail-fast: false
       matrix:
         entry: [MERGE2D, MAKE_GRID, INV1D]
+        nextflow: ['25.10.0', '26.04.0']   # each entry is started from the full run of the same version
 
     steps:
       - uses: actions/checkout@v4
 
       - uses: ./.github/actions/setup
+        with:
+          nextflow-version: ${{ matrix.nextflow }}
 
       # download artifact full-output from the previous job, into the full-reference/ directory
       - uses: actions/download-artifact@v4
         with:
-          name: full-output
+          name: full-output-${{ matrix.nextflow }}
           path: full-reference
 
       - name: Run from the entry point
@@ -93,7 +102,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: entry-${{ matrix.entry }}-output
+          name: entry-${{ matrix.entry }}-output-${{ matrix.nextflow }}
           path: |
             output/
             .nextflow.log

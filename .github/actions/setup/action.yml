@@ -1,6 +1,11 @@
 name: Set up the workflow
 description: Java, Nextflow and the Python venv used by each task (params.venv)
 
+inputs:
+  nextflow-version:
+    description: Nextflow version to install
+    required: true
+
 runs:
   using: composite
   steps:
@@ -11,7 +16,7 @@ runs:
 
     - uses: nf-core/setup-nextflow@v2
       with:
-        version: '26.04.0'
+        version: ${{ inputs.nextflow-version }}
 
     - uses: actions/setup-python@v5
       with:
