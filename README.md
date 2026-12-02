@@ -142,12 +142,12 @@ Delete `workdir/`, `output/` and `.nextflow*` to start from scratch.
 runs it and all the following ones. The earlier steps are not run: their results are read from
 the output of a previous run.
 
-| `--entry`   | reads                                              | override with      |
-|-------------|----------------------------------------------------|--------------------|
-| `INV2D`     | `<input>/<period>s/data/`                          | `--input`          |
-| `MERGE2D`   | `<outdir>/2D_batches/<period>s/batch_<b>.npz`      | `--batches_dir`    |
-| `MAKE_GRID` | `<outdir>/2D/<period>s/`                           | `--results_2d_dir` |
-| `INV1D`     | `<outdir>/grid/<lon>-<lat>/disp.disp`              | `--grid_dir`       |
+| `--entry`   | reads from                                         | override with      | expected contents                             |
+|-------------|----------------------------------------------------|--------------------|-----------------------------------------------|
+| `INV2D`     | `<input>/`                                         | `--input`          | `<input>/<period>s/data/`                     |
+| `MERGE2D`   | `<outdir>/2D_batches/`                             | `--batches_dir`    | `<outdir>/2D_batches/<period>s/batch_<b>.npz` |
+| `MAKE_GRID` | `<outdir>/2D/`                                     | `--results_2d_dir` | `<outdir>/2D/<period>s/`                      |
+| `INV1D`     | `<outdir>/grid/`                                   | `--grid_dir`       | `<outdir>/grid/<lon>-<lat>/disp.disp`         |
 
 To make this possible `INV2D` also publishes its batches in `<outdir>/2D_batches/` and `MAKE_GRID`
 its grid point directories in `<outdir>/grid/`. For example, to redo the 1D inversions with other
