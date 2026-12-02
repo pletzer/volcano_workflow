@@ -20,7 +20,7 @@ runs:
 
     - uses: actions/setup-python@v5
       with:
-        python-version: '3.12'
+        python-version: '3.14'
         # no pip cache: seislib and bayesbay compile with -march=native, so a wheel cached
         # on one runner can crash with "Illegal instruction" on a runner with another CPU
 
