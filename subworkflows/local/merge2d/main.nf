@@ -9,9 +9,11 @@ workflow RUN_MERGE2D {
     ch_batches
 
     main:
+    ch_files = MERGE2D(ch_batches)
     // recover the results directory of each period from its files
-    ch_results_2d = MERGE2D(ch_batches).map { meta, files -> tuple(meta, [files].flatten()[0].parent) }
+    ch_results_2d = ch_files.map { meta, files -> tuple(meta, [files].flatten()[0].parent) }
 
     emit:
     results_2d = ch_results_2d
+    files      = ch_files       // tuples (meta, files), published in 2D
 }

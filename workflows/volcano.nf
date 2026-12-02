@@ -42,13 +42,20 @@ workflow VOLCANO {
     def results_2d_dir = params.results_2d_dir ?: "${params.outdir}/2D"
     def grid_dir = params.grid_dir ?: "${params.outdir}/grid"
 
+    // what is published: only the steps that run
+    ch_pub_batches = channel.empty()
+    ch_pub_2d = channel.empty()
+    ch_pub_grid = channel.empty()
+
     // 1. one input directory <period>s/ per period, containing data/
     def ch_batches
     if (step == 0) {
         def ch_inputs = channel.fromPath("${params.input}/*s", type: 'dir')
             .map { dir -> tuple(metaOf(dir), dir.resolve('data')) }
             .filter { meta, _data -> isSelected(meta, selected) }
-        ch_batches = RUN_INV2D(ch_inputs).batches
+        def inv2d = RUN_INV2D(ch_inputs)
+        ch_batches = inv2d.batches
+        ch_pub_batches = inv2d.files
     }
 
     // 2. the batch files <period>s/batch_<b>.npz of each period
@@ -60,7 +67,9 @@ workflow VOLCANO {
                 .filter { meta, _file -> isSelected(meta, selected) }
                 .groupTuple()
         }
-        ch_results_2d = RUN_MERGE2D(ch_batches).results_2d
+        def merge2d = RUN_MERGE2D(ch_batches)
+        ch_results_2d = merge2d.results_2d
+        ch_pub_2d = merge2d.files
     }
 
     // 3. the 2D results directory of each period
@@ -75,6 +84,7 @@ workflow VOLCANO {
         def made = RUN_MAKE_GRID(ch_results_2d)
         ch_grid = made.grid
         ch_periods = made.periods
+        ch_pub_grid = made.dirs
     }
 
     // 4. the grid point directories <lon>-<lat>
@@ -90,5 +100,8 @@ workflow VOLCANO {
     RUN_INV1D(ch_grid, ch_periods)
 
     emit:
-    results = RUN_INV1D.out.results
+    batches = ch_pub_batches    // (meta, batch file) of INV2D
+    results_2d = ch_pub_2d      // (meta, files) of MERGE2D
+    grid = ch_pub_grid          // (meta, grid point directories) of MAKE_GRID
+    results_1d = RUN_INV1D.out.results  // (meta, files) of INV1D
 }

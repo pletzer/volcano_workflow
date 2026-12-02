@@ -4,7 +4,7 @@ process MAKE_GRID {
     input:
     tuple val(meta), val(periods), path(results)    // the periods and, in the same order, their 2D results
 
-    // the grid point directories, published in <outdir>/grid
+    // the grid point directories, published in grid/
     output:
     tuple val(meta), path("grid/*", type: 'dir')
 

@@ -4,8 +4,7 @@ process MERGE2D {
     input:
     tuple val(meta), path(batches)      // meta.id is the period
 
-    // output the individual files rather than the directory: on -resume, publishDir skips
-    // existing targets, so a file deleted from an existing output directory would not be restored
+    // output the individual files rather than the directory, so that each file is published
     output:
     tuple val(meta), path("${meta.id}s/*")
 

@@ -96,8 +96,13 @@ The layout follows the nf-core conventions:
   `RUN_MAKE_GRID`, `RUN_INV1D`), each with `take:`, `main:` and `emit:`,
 - `modules/local/<process>/main.nf`: the processes, which take `tuple val(meta), ...` (`meta.id` is
   the period) and read their options from `task.ext.args`,
-- `conf/base.config` (resources), `conf/modules.config` (`ext.args` and `publishDir` of each
-  process) and `conf/test.config` (the `test` profile).
+- `conf/base.config` (resources), `conf/modules.config` (`ext.args` of each process) and
+  `conf/test.config` (the `test` profile).
+
+The results are published with [workflow outputs](https://docs.seqera.io/nextflow/tutorials/workflow-outputs):
+the `publish:` section and the `output {}` block of `main.nf` say where the results of each step
+go, and `outputDir` (`--outdir`) and `workflow.output.mode` (`--publish_dir_mode`) are set in
+`nextflow.config`. This needs Nextflow 25.10 or later.
 
 The parameters and profiles are defined in `nextflow.config`. Each task activates `venv/` itself, so only Nextflow needs to be loaded to use `nextflow run`.
 When running on Mahuika, use `-profile mahuika` to ensure that the correct Python module is loaded for each task.
@@ -184,7 +189,6 @@ Currently, the workflow does not run the `tomo_mpi` step. However, it can be add
 ```
 process TOMO2D {
     tag "${period}s"
-    publishDir "${params.outdir}/2D_tomo", mode: 'copy'
 
     input:
     tuple val(period), path(data)
@@ -210,9 +214,10 @@ process TOMO2D {
 ```
 below the line
 ```
-ch_batches = RUN_INV2D(ch_inputs).batches
+def inv2d = RUN_INV2D(ch_inputs)
 ```
-and publish it with a `withName: 'TOMO2D'` block in `conf/modules.config`.
+and publish its output: emit it from `VOLCANO`, add it to the `publish:` section of `main.nf` and give it
+an entry in the `output {}` block, e.g. `tomo { path '2D_tomo' }`.
 
 ### Running on Mahuika with Slurm
 

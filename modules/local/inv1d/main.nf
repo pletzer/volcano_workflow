@@ -6,9 +6,9 @@ process INV1D {
     tuple val(meta), val(lons), val(lats), path(points)
     val periods
 
-    // individual files rather than directories, see MERGE2D
+    // the directory of each grid point, published in 1D/
     output:
-    tuple val(meta), path("1D/*/*")
+    tuple val(meta), path("1D/*", type: 'dir')
 
     script:
     def args = task.ext.args ?: ''
