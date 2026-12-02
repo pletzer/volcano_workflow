@@ -208,16 +208,14 @@ process TOMO2D {
     """
 }
 ```
-2. Call it. In `workflows/volcano.nf`, add the line
+2. Call it. In `subworkflows/local/inv2d/main.nf`, where the module is included, add the line
 ```
-   TOMO2D(ch_inputs)
+   ch_tomo = TOMO2D(ch_inputs)
 ```
-below the line
-```
-def inv2d = RUN_INV2D(ch_inputs)
-```
-and publish its output: emit it from `VOLCANO`, add it to the `publish:` section of `main.nf` and give it
-an entry in the `output {}` block, e.g. `tomo { path '2D_tomo' }`.
+below the call of `INV2D`, and emit `ch_tomo` from `RUN_INV2D`.
+3. Publish its output. Forward the emitted channel from `VOLCANO` (in `workflows/volcano.nf`), add it
+to the `publish:` section of `main.nf` and give it an entry in the `output {}` block, e.g.
+`tomo { path '2D_tomo' }`.
 
 ### Running on Mahuika with Slurm
 
