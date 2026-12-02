@@ -188,23 +188,23 @@ Currently, the workflow does not run the `tomo_mpi` step. However, it can be add
 1. Write the process. Add this section in `modules/local/tomo2d/main.nf` (taking `tuple val(meta), path(data)`, with `meta.id` the period) and include it in `subworkflows/local/inv2d/main.nf`.
 ```
 process TOMO2D {
-    tag "${period}s"
+    tag "${meta.id}s"
 
     input:
-    tuple val(period), path(data)
+    tuple val(meta), path(data)     // meta.id is the period
 
     output:
-    tuple val(period), path("${period}s/*")
+    tuple val(meta), path("${meta.id}s/*")
 
     script:
     def seed = params.seed != null ? "-S ${params.seed}" : ''
     """
-    mkdir -p ${period}s
+    mkdir -p ${meta.id}s
     mpiexec -n ${task.cpus} tomo_mpi  \\
         -s ${data}/sources.dat -r ${data}/receivers.dat \\
         -o ${data}/observed_t.dat -R ${data}/pathfile.dat \\
-        -p ${period}s/ -b ${params.tomo_burnin} -t ${params.tomo_total} ${seed}
-    tomo2grid.py --results-dir=${period}s
+        -p ${meta.id}s/ -b ${params.tomo_burnin} -t ${params.tomo_total} ${seed}
+    tomo2grid.py --results-dir=${meta.id}s
     """
 }
 ```
